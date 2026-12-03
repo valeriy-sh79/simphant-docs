@@ -13,6 +13,10 @@ The CAD models can be imported to the program as .obj or .stl file.
 
 Right after the import, the geometry and mass properties of each rigid body are automatically calculated.
 
+Advanced settings are available for the import of the STL models.
+
+![](media/20261202_Import_STL_Window.png)
+
 ## Import URDF robotic models
 
 The program supports a direct import of URDF files (Unified Robot Description Format), which is an XML-based file format developed for the Robot Operating System to describe the physical and kinematic properties of a robot model.
@@ -126,6 +130,18 @@ Press and hold Shift, then use the left mouse button to select a Reference Frame
 ## Primitives
 
 Primitives Toolbar is for creating the simple solid models.
+All Primitives created in SimPhant remain parametric. The dimensions can be modofied by demand. This is possible if the primitiva body is not constrained, otherwise, you need to remove the kinematic constraint first before modification of the primitive.  
+
+![](media/20261202_Edit_Primitive.png)
+
+High speed analytical collision processing is available for the following Primitives:
+- Plane,
+- Sphere,
+- Box,
+- Cylinder,
+- Closed Torus.
+
+See [Analytical methods for collision detection](./forces.md#analytical-methods-for-collision-detection) for details.
 
 ### Box
 
@@ -238,6 +254,23 @@ The Link can be established in one of two ways:
 
 ![](media/810eae23599fd5769fe7a20ffb90ee0c.png) ![](media/4ed7cd6ed67971255ff3963313633bb7.png)
 
+### Plane
+
+This tool creates a thin plane normal to Z-axis of the user-selected reference frame.
+The plane has zero mass, and it is initially fixed to the Ground. It can be selected as the ground floor for the collisions with the bodies present in the scene.
+
+![](media/20261202_Plane_Prim_Icon.png)
+
+Following plane dimensions are defined by the user:
+
+-   Anchor RF: defines the position of the plain's geometric center of symmetry, and Z-axis normal to the plane;
+-   Length (X) along X-axis;
+-   Width (Y) along Y-axis.
+
+For collision detection, the plane is considered infinite in the X and Y directions, and it does not depend on the Length and Widht defined by the user.
+
+![](media/20261202_Edit_Plane_Prim.png) ![](media/20261202_Plane_Prim.png)
+
 ## Boolean
 
 Crate new Body as a new united CAD mesh of two selected bodies: Body_I and Body_J.
@@ -247,6 +280,12 @@ Crate new Body as a new united CAD mesh of two selected bodies: Body_I and Body_
 Once the new Body is created, its CoG, mass and inertia properties are automatically calculated and assigned to it. The density of Body_I is considered for the new Body.
 
 If Body_I and Body_J do not intersect, the new body will not be created. In any case, the original Body_I and Body_J remain untouched with all related features (joints, forces, etc.) if defined.
+
+Three basic Boolean operation are available:
+
+-   Unite,
+-   Cut,
+-   Intersect.
 
 User shall define two bodies to apply the Boolean operation:
 
@@ -258,3 +297,5 @@ User shall define two bodies to apply the Boolean operation:
 ## Gears
 
 Three types of Gear models can be created in the program and considered as the solid bodies: Helical Gear, Inner Gear, and Bevel Gear. The details are described in the Gear Constraint section.
+
+See [Gears and Gear Constraints](./gears-and-gear-constraints.md) for details.

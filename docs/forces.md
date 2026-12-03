@@ -332,6 +332,48 @@ Solver filters bodies using dynamic Axis-Aligned Bounding Boxes (AABBs). At the 
 
 ![](media/20261025_Contact_Definition.png)
 
+### Swept-AABB Tunnel-Prevention Guard (Adaptive Integrators)
+
+#### Why Tunneling Can Happen with `Max Step = Auto`
+
+When solving a model with an adaptive variable-step integrator (`RK45`, `RK23`, `DOP853`, `Radau`, `BDF`, `LSODA`) and **`Max Step = Auto (no limit)`**, the integrator chooses its time step $\Delta t$ purely from the smoothness of the equations of motion.
+
+During smooth free fall or coasting flight—before any contact occurs—the trajectory is a low-order polynomial with nearly zero local truncation error. As a result, the adaptive solver can grow $\Delta t$ to $100\text{–}200\text{ ms}$ in a single step. If a moving body crosses a thin obstacle within that single step, all internal Runge–Kutta stages may land entirely before and entirely after the obstacle, causing the body to silently pass ("tunnel") through it without triggering a single contact force evaluation.
+
+#### How the Swept-AABB Guard Works
+
+After each trial step $[t_0, t_1]$ of a SciPy adaptive integrator (when at least one enabled `ContactPair` is present), SimPhant runs a lightweight continuous broad-phase check before accepting the step:
+
+1. **Skip Resolved Contacts Immediately:**
+   If the contact pair already generated contact forces during the step (without jumping completely from outside-to-outside across the obstacle), the solver's own error and stiffness control is already governing $\Delta t$, so no extra action is needed.
+
+2. **Build the Swept Relative Bounding Box (Cubic Hermite Hull):**
+   Using only the step's start state $Y(t_0)$ and end state $Y(t_1)$—with **zero extra ODE/RHS evaluations** and **no 3D mesh operations**—SimPhant constructs the relative trajectory of the two bodies' bounding-box centers $\mathbf{r}(t) = \mathbf{c}_i(t) - \mathbf{c}_j(t)$ together with its cubic Hermite / Bézier control points:
+   $$\mathbf{r}_{m1} = \mathbf{r}_0 + \frac{\Delta t}{3}\mathbf{v}_{\mathrm{rel},0}, \qquad \mathbf{r}_{m2} = \mathbf{r}_1 - \frac{\Delta t}{3}\mathbf{v}_{\mathrm{rel},1}$$
+   Taking the min/max envelope of $\{\mathbf{r}_0, \mathbf{r}_{m1}, \mathbf{r}_{m2}, \mathbf{r}_1\}$ (expanded by endpoint AABB half-extents and rotational sweep) encloses both straight pass-throughs and curved parabolic apex bounces, while naturally ignoring co-moving bodies that travel together at the same velocity.
+   *(For infinite `Plane` primitives, the swept box is tested against the plane's signed half-space distance.)*
+
+3. **Check Relative Travel Against Body Thickness:**
+   * **No Swept Overlap:** The bodies stayed completely apart over $[t_0, t_1]$. The step is accepted immediately at full `Auto` speed.
+   * **Swept Overlap Detected:** SimPhant compares the step's relative travel distance $\Delta s$ against a safe fraction of the pair's smallest thickness:
+     $$\delta_{\mathrm{safe}} = \max\!\left(0.25 \, h_{\min},\; 0.1\text{ mm}\right)$$
+     If $\Delta s > \delta_{\mathrm{safe}}$, the trial step jumped too far into or across the proximity zone without resolving contact.
+
+4. **Temporary Local Step Reduction & Automatic Recovery:**
+   * When triggered, the trial step is rolled back to $t_0$ and retried with a targeted local step cap (`tunnel_step_cap`) scaled to step cleanly up to the AABB boundary or advance by $\le \delta_{\mathrm{safe}}$ inside the proximity zone.
+   * **Temporary, non-locking cap:** Unlike geometry-error recovery caps, `tunnel_step_cap` is **cleared automatically** as soon as solid contact engages or the bodies exit each other's bounding box (for example, after a small ball passes cleanly through the open hole of a hollow torus). Free-flight steps immediately return to full `Auto` speed afterward.
+
+### Analytical methods for collision detection
+
+To avoid complex mesh processing of contacts between 3D bodies, the contacts between Primitive components are calculated based on their fundamental geometric dimensions. High speed analytical collision processing is available for the following Primitives:
+- Plane,
+- Sphere,
+- Box,
+- Cylinder,
+- Closed Torus.
+
+![](media/20261202_Contact_Native_Geometry.png)
+
 ### Mesh quality/density of the contacted Bodies
 
 Selected collision meshes must be valid, closed, consistently oriented solids. Invalid geometry and failed Boolean operations raise errors instead of silently dropping forces or reverting to vertex forces.
