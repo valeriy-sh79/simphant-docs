@@ -13,6 +13,10 @@ hide_title: true
 
 Welcome to the official documentation for SimPhant® , an advanced Multibody Dynamics (MBD) Physics Engine and Simulation environment!
 
+<div style={{ textAlign: 'center' }}>
+  <img src={require('./media/Demo_Video_GIF.gif').default} alt="SimPhant demo" />
+</div>
+
 SimPhant is high-precision software for rigorous analytical mechanical modeling, developed to bring your ideas and inventions to life through in-depth analysis of rigid-body systems.
 
 Whether you are modeling a simple pendulum, sizing motors for a multi-axis robotic arm, or calculating the bearing loads inside a planetary gear train, SimPhant evaluates exact physics at every time step without the mathematical sponginess or constraint drift.

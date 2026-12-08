@@ -408,6 +408,98 @@ By simply adding $\epsilon$ to the main diagonal of the $C$ matrix, we guarantee
 
 **The Schur Complement approach provides the massive advantages** over Standard Gaussian Elimination. The full KKT matrix has a dimension of $\left(n+m\right) \times \left(n+m\right)$, where $n$ is the number of degrees of freedom (DOFs) and $m$ is the number of constraints. By using the Schur Complement, we reduce the unknown matrix from size $\left(n+m\right) \times \left(n+m\right)$ down to just $m \times m$. Because $M$ is constant in local frames, its inverse ($M^{-1}$) is pre-calculated or pre-factorized once. Solving a small $m \times m$ matrix every frame is drastically faster than solving the giant KKT matrix by Standard Gaussian Elimination.
 
+### Limitations of Pure Tikhonov Regularization in Overconstrained Active Loops
+
+While Tikhonov Regularization ($C_{reg} = C + \epsilon I$) prevents singular-matrix crashes, it is **not sufficient on its own** when an overconstrained closed kinematic loop is actively driven by time-dependent motion constraints (`JointMotion`) or contains bodies with extreme mass/inertia ratios.
+
+To see why, expand the symmetric positive-semidefinite Schur Complement matrix $C = \Phi_q M^{-1} \Phi_q^T$ in terms of its eigenvalues $\mu_i \ge 0$ and orthonormal eigenvectors $v_i$:
+
+$$
+\lambda = \left(C + \epsilon I\right)^{-1} \text{RHS} = \sum_{i=1}^{m} \frac{v_i^T \, \text{RHS}}{\mu_i + \epsilon} \, v_i
+$$
+
+When a mechanism contains redundant constraints ($\text{rank}(\Phi_q) < m$), there are $m - r$ redundant constraint directions whose exact eigenvalues are zero ($\mu_i = 0$):
+
+1. **Amplification of Microscopic Loop Discrepancies by $1/\epsilon$:**
+   In a purely passive closed loop with ideal geometry, the right-hand side projection onto the redundant null space is zero ($v_i^T \, \text{RHS} = 0$), so $\frac{0}{0 + \epsilon} = 0$. However, when multiple actuators or numerical Inverse Kinematics (IK) splines drive the same closed loop—for example, a humanoid robot performing a squat with both feet fixed to `Ground` and all 12 leg joints driven by spline motions—finite numerical IK tolerances ($\sim 10^{-5}\text{ m}$ or $\sim 10^{-5}\text{ rad}$) produce a tiny geometric discrepancy $\Phi \neq 0$ between the two legs. Through Baumgarte stabilization ($\gamma^* = \gamma - 2\alpha\dot{\Phi} - \beta^2 \Phi$), this tiny discrepancy enters $\text{RHS}$ and gets divided directly by $\epsilon$:
+
+   $$
+   \lambda_{\text{null}} \approx \frac{\beta^2 \, \Phi_{\text{mismatch}}}{\epsilon}
+   $$
+
+   With typical parameters ($\beta = 200 \Rightarrow \beta^2 = 40{,}000$, $\Phi_{\text{mismatch}} \approx 10^{-5}\text{ rad}$, and $\epsilon = 10^{-7}$), dividing by $\epsilon$ acts like a parasitic spring of stiffness $10^7\text{ Nm/rad}$, generating **millions of Newton-meters of artificial internal "fighting" torques** between the left and right legs—even though the visual motion of the robot looks smooth! Increasing $\epsilon$ globally is not an option because large $\epsilon$ makes all physical joints artificially spongy.
+
+2. **Distortion from Extreme Mass and Inertia Ratios:**
+   Robotic CAD and URDF models frequently combine heavy structural links ($m \sim 10\text{ kg}$, $I \sim 0.1\text{ kg}\cdot\text{m}^2$) with lightweight sensor frames or cosmetic brackets ($m \sim 10^{-3}\text{ kg}$, $I \sim 10^{-7}\text{ kg}\cdot\text{m}^2$). Because $C = \Phi_q M^{-1} \Phi_q^T$ multiplies by $M^{-1}$ ($10^7\text{ kg}^{-1}\text{m}^{-2}$), the entries of $C$ can span more than 10 orders of magnitude, masking true kinematic rank deficiency if an unscaled threshold is used.
+
+### Scale-Invariant Equilibration and Automatic Redundancy Detection
+
+To handle both standard open-chain mechanisms and overconstrained closed-loop systems automatically without user intervention, SimPhant applies **diagonal equilibration** followed by a fast **Cholesky rank probe** at every KKT evaluation:
+
+1. **Scale-Invariant Diagonal Normalization:**
+   From the raw Schur Complement diagonal $C_{ii} > 0$, the solver computes inverse row scales $d_i = 1 / \sqrt{C_{ii}}$ and forms the dimensionless, symmetrically equilibrated matrix $C_{\text{norm}}$:
+
+   $$
+   C_{\text{norm},ij} = \frac{C_{ij}}{\sqrt{C_{ii} \, C_{jj}}} = d_i \, C_{ij} \, d_j
+   $$
+
+   Every diagonal entry of $C_{\text{norm}}$ is **identically equal to $1.0$**, and all off-diagonal entries lie strictly in $[-1, 1]$. This completely eliminates unit differences (force vs. torque) and arbitrary mass/inertia ratios ($10^{-7}$ vs. $10^2$).
+
+2. **Dimensionless Rank Threshold ($\tau_{\text{rank}} = 10^{-8}$):**
+   Because $C_{\text{norm}} = \tilde{B}\tilde{B}^T$ squares the singular values $\tilde{\sigma}_i$ of the row-normalized weighted Jacobian $\tilde{B}$, its eigenvalues satisfy $\mu_i = \tilde{\sigma}_i^2$. SimPhant uses the dimensionless threshold:
+
+   $$
+   \tau_{\text{rank}} = 10^{-8} \quad \Longleftrightarrow \quad \tilde{\sigma}_{\text{cutoff}} = \sqrt{\tau_{\text{rank}}} = 10^{-4}
+   $$
+
+   In physical mechanical systems, genuine kinematic modes have normalized eigenvalues $\mu_i \gtrsim 10^{-6}$ to $10^0$, whereas redundant closed-loop constraints lie at floating-point roundoff ($\mu_i \sim 10^{-16}$ to $10^{-15}$). Thus $\tau_{\text{rank}} = 10^{-8}$ sits safely inside a wide spectral gap of nearly nine orders of magnitude.
+
+3. **Fast Cholesky Rank Probe (Zero-Overhead Fast Path):**
+   Whenever $m \le n$, the solver tests whether $C_{\text{norm}} - \tau_{\text{rank}} I$ is strictly positive-definite via an in-place unpivoted Cholesky factorization ($\frac{1}{6}m^3$ operations, exiting immediately at the first non-positive pivot $s_j \le 0$):
+   - **Full-Rank Systems (`is_full_rank = True`):** Open-chain robots, contact-supported mechanisms (e.g., bipedal feet resting on a 3D contact floor), and non-redundant linkages pass all pivots ($s_j > 0$) and immediately execute the standard fast direct solve $(C + \epsilon I)\lambda = \text{RHS}$ with **bit-for-bit identical results** and negligible overhead ($\sim 0.1\text{ ms}$).
+   - **Overconstrained Closed-Loop Systems (`is_full_rank = False`):** Triggered automatically whenever $m > n$ or a pivot hits $s_j \le 0$—such as multi-legged robots with two or more feet fixed to `Ground`, parallel manipulators (Stewart platforms, delta robots, dual-arm closed chains), overconstrained spatial four-bar linkages, or kinematic lock/toggle singularities.
+
+### Two-Stage Gauss-Principle and Minimum-Norm Solution for Overconstrained Systems
+
+When automatic detection identifies an overconstrained system ($\text{rank}(\Phi_q) < m$), SimPhant resolves both the **unique physical accelerations** and the **physically balanced reaction forces/torques** in two mathematical stages:
+
+**Stage 1 — Truncated Spectral Projection (Gauss's Principle of Least Constraint)**
+
+Computing the symmetric eigendecomposition $C_{\text{norm}} = V \Lambda V^T$ ($\Lambda = \text{diag}(\mu_1, \dots, \mu_m)$), the solver discards all redundant null-space modes ($\mu_i \le \tau_{\text{rank}}$) instead of dividing them by $\epsilon$:
+
+$$
+\lambda_{\text{part}} = D \, V \, \tilde{z}, \qquad \tilde{z}_i = \begin{cases} \dfrac{\left(V^T D \, \text{RHS}\right)_i}{\mu_i + \epsilon}, & \mu_i > \tau_{\text{rank}} \\[8pt] 0, & \mu_i \le \tau_{\text{rank}} \end{cases}
+$$
+
+where $D = \text{diag}(d_1, \dots, d_m)$. Filtering out $\mu_i \le \tau_{\text{rank}}$ projects away any microscopic numerical conflict between redundant motion drivers without amplifying it by $1/\epsilon$, yielding the **unique physical generalized constraint force vector** $F_c$ and **unique system accelerations** $\dot{\nu}$ consistent with Gauss's Principle of Least Constraint:
+
+$$
+F_c = \Phi_q^T \lambda_{\text{part}}, \qquad \dot{\nu} = M^{-1}\left(Q - F_c\right)
+$$
+
+**Stage 2 — Minimum-Euclidean-Norm Multiplier Distribution (Balanced Load Sharing)**
+
+In an overconstrained loop, the individual multipliers $\lambda$ are not unique: adding any null-space vector $z \in \ker(\Phi_q^T)$ (satisfying $\Phi_q^T z = 0$) changes how internal reactions are distributed among joints **without changing the net generalized force on any body**:
+
+$$
+\Phi_q^T \left(\lambda_{\text{part}} + z\right) = \Phi_q^T \lambda_{\text{part}} + 0 = F_c \quad \Longrightarrow \quad \dot{\nu} \text{ is strictly invariant!}
+$$
+
+Because $\lambda_{\text{part}}$ from Stage 1 is weighted by $M^{-1}$, bodies with very small inertia could still skew how internal loads are split across parallel limbs. Stage 2 therefore computes the unique **minimum-Euclidean-norm** multiplier vector $\lambda^*$ free of arbitrary internal prestress:
+
+$$
+\min_{\lambda} \|\lambda\|_2^2 \quad \text{subject to} \quad \Phi_q^T \lambda = F_c \quad \Longrightarrow \quad \lambda^* = \left(\Phi_q \Phi_q^T\right)^+ \Phi_q F_c
+$$
+
+solved via the symmetric eigendecomposition of the pure kinematic Gram matrix $G = \Phi_q \Phi_q^T$ (truncating eigenvalues below $\tau_{\text{rank}} \cdot \mu_{\max}(G)$). Geometrically, Stage 2 distributes gravity and inertial loads evenly and symmetrically across parallel kinematic chains (for example, splitting a symmetric squat load 50% / 50% between the left and right knees).
+
+**Two-Phase Performance Optimization (`exact_minimum_norm`)**
+
+Because Stage 2 modifies only the null-space distribution of $\lambda$ while leaving $F_c = \Phi_q^T \lambda$ and the body accelerations $\dot{\nu} = M^{-1}(Q - F_c)$ **mathematically identical**, SimPhant controls Stage 2 automatically via the internal flag `exact_minimum_norm`:
+
+- **During Time Integration (`exact_minimum_norm = False`):** Adaptive and fixed-step ODE integrators (RK45, Radau, BDF, RK4) require thousands of right-hand side evaluations where only the state derivative $\dot{Y} = [\dot{q}, \dot{\nu}]^T$ is used. Unless active gear constraints (`GearPair`) require instant tooth loads during the step, the solver runs **Stage 1 only**, cutting the overconstrained KKT computation time in half with zero change to the integrated trajectory.
+- **During Telemetry & CSV Post-Processing (`exact_minimum_norm = True`):** When extracting joint reactions and motor actuator torques on the saved output frames, the solver enables **Stage 1 + Stage 2**, delivering clean, symmetric, physically meaningful joint reactions and actuator torques.
+
 ## Kinematic Constraints (Joints) and Jacobian Matrices
 
 This chapter describes the mathematical foundation of the Joints Constraints.

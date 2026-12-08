@@ -414,9 +414,9 @@ When the robot should pass smoothly *through* interior waypoints $(t_1, \dots, t
 ---
 
 ### 5.7 Rheonomic `JointMotion` Export & Inverse-Dynamics Actuator Effort ($\boldsymbol{\tau}$)
-When you click **`2. Apply to Scene as JointMotions`**, SimPhant resets the mechanism to its deterministic home baseline $\mathbf{q}_0 = \mathbf{0}$ (clamped to active stroke limits) and exports each joint's relative displacement history (incorporating the topological joint direction sign $\sigma_k \in \{+1, -1\}$):
+Because Forward Kinematics ($\mathbf{R}_z(\sigma_k q_k)$) and the Geometric Jacobian ($\sigma_k \mathbf{A}_p \mathbf{u}_p$) already account for the chain traversal direction $\sigma_k \in \{+1, -1\}$, every coordinate $q_k(t)$ is always expressed directly in the joint's intrinsic `body_i` $\rightarrow$ `body_j` coordinate convention—independent of whether the user traverses the chain from torso to foot ($\sigma_k = +1$) or from a Ground-fixed foot to the pelvis ($\sigma_k = -1$). When you click **`2. Apply to Scene as JointMotions`**, SimPhant resets the mechanism to its deterministic home baseline $\mathbf{q}_0 = \mathbf{0}$ (clamped to active stroke limits) and exports each joint's relative displacement history:
 
-$$f_k(t) = \sigma_k \big(q_k(t) - q_{k,0}\big)$$
+$$f_k(t) = q_k(t) - q_{k,0}$$
 
 Inside SimPhant's dynamic **`MBSolver`**, each `JointMotion` introduces a time-dependent (*rheonomic*) scalar constraint equation enforcing that the physical 3D multibody joint coordinate $p_k(\mathbf{q}_{\text{sys}})$ tracks the spline driver $f_k(t)$:
 
