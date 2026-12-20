@@ -35,4 +35,8 @@ sidebar_label: Пользовательский интерфейс
 
 ![](media/f828a60f479e5fa040efcaac13a86bc4.png) Показать сцену в плоскости ZY,
 
-![](media/cfb19c6d5cdd5b10cffff0415aa054de.png) Показать сцену в плоскости XZ.
+![](media/cfb19c6d5cdd5b10cffff0415aa054de.png) Показать сцену в плоскости XZ,
+
+![](media/Rotate_180_deg_Z.png) Повернуть текущий вид на 180° вокруг оси Z,
+
+![](media/Rotate_90_deg_Y.png) Повернуть текущий вид на 90° против часовой стрелки вокруг оси Y в плоскости XZ.

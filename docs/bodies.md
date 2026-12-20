@@ -23,7 +23,7 @@ The program supports a direct import of URDF files (Unified Robot Description Fo
  
 ![](media/20261017_URDF_import.png)
 
-The URDF-file shall have the `meshes` folder including the CAD models (STL files) of all parts listed in the related URDF file. The robot components (links) are connected by the related joints according to the URDF file structure after the import, so the robot is immediately ready for the simulation.
+The importer supports both external CAD mesh assets (`<mesh>` STL / OBJ files located in the package's `meshes` folder, including `<mesh scale="..."/>` unit or mirror scaling) and inline URDF parametric primitive geometries (`<box>`, `<cylinder>`, `<sphere>`, and `<capsule>`). When a link contains multiple `<visual>` elements, overlapping pieces are united via watertight Boolean union and disjoint pieces are combined automatically. After import, all robot links, URDF mass/inertia tensors, joint stroke/effort/dynamics metadata, and kinematic joints are assembled automatically so the robot is immediately ready for kinematic and dynamic simulation.
 
 ![](media/20261017_URDF_import_example.png)
 

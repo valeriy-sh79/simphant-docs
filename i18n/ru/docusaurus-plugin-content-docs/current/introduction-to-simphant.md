@@ -70,6 +70,6 @@ SimPhant позволяет виртуально собирать механич
 
 - Репозиторий с исходным кодом: [SimPhant](https://github.com/valeriy-sh79/SimPhant)
 - Версия для Windows: [GitHub Releases](https://github.com/valeriy-sh79/SimPhant/releases)
-- Сайт документации: [SimPhant Docs](https://valeriy-sh79.github.io/simphant-docs/)
-- Исходный код документации: [simphant-docs](https://github.com/valeriy-sh79/simphant-docs)
+- Страница проекта с последними обновлениями: [LinkedIn](https://www.linkedin.com/company/simphant)
+- Руководство пользователя (Видео): [YouTube](https://youtu.be/YOSsoQnl2pM?si=IbnJsYosDNky-SW4)
 - Сообщения об ошибках и предложения по новым функциям: [Issue tracker](https://github.com/valeriy-sh79/SimPhant/issues)

@@ -35,4 +35,8 @@ The 3D Viewport includes following control buttons:
 
 ![](media/f828a60f479e5fa040efcaac13a86bc4.png) Orient current view in ZY-plane,
 
-![](media/cfb19c6d5cdd5b10cffff0415aa054de.png) Orient current view in XZ-plane.
+![](media/cfb19c6d5cdd5b10cffff0415aa054de.png) Orient current view in XZ-plane,
+
+![](media/Rotate_180_deg_Z.png) Rotate current view 180° around Z-axis,
+
+![](media/Rotate_90_deg_Y.png) Rotate current view 90° CCW around Y-axis in XZ-plane.

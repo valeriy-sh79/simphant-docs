@@ -70,6 +70,6 @@ SimPhant дозволяє віртуально збирати механічні
 
 - Репозиторій із вихідним кодом: [SimPhant](https://github.com/valeriy-sh79/SimPhant)
 - Версія для Windows: [GitHub Releases](https://github.com/valeriy-sh79/SimPhant/releases)
-- Сайт документації: [SimPhant Docs](https://valeriy-sh79.github.io/simphant-docs/)
-- Вихідний код документації: [simphant-docs](https://github.com/valeriy-sh79/simphant-docs)
+- Сторінка проєкту з останніми оновленнями: [LinkedIn](https://www.linkedin.com/company/simphant)
+- Посібник користувача (Відео): [YouTube](https://youtu.be/YOSsoQnl2pM?si=IbnJsYosDNky-SW4)
 - Повідомлення про помилки та пропозиції щодо нових функцій: [Issue tracker](https://github.com/valeriy-sh79/SimPhant/issues)

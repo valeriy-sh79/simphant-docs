@@ -70,6 +70,6 @@ If you want to inspect the implementation, modify the solver, or contribute code
 
 - Source repository: [SimPhant](https://github.com/valeriy-sh79/SimPhant)
 - Windows releases: [GitHub Releases](https://github.com/valeriy-sh79/SimPhant/releases)
-- Documentation website: [SimPhant Docs](https://valeriy-sh79.github.io/simphant-docs/)
-- Documentation source: [simphant-docs](https://github.com/valeriy-sh79/simphant-docs)
+- Project page with the latest updates: [LinkedIn](https://www.linkedin.com/company/simphant)
+- User Guide (Video) [YouTube](https://youtu.be/UmAx7vWeA8s)
 - Bug reports and feature requests: [Issue tracker](https://github.com/valeriy-sh79/SimPhant/issues)

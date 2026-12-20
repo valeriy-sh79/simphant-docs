@@ -39,9 +39,9 @@ The Motion constraint is defined by the following parameters in the User Interfa
 -   Displacement/ Velocity Motion dropdown box.
 -   The Motion Function input field: is the user-defined time dependent motion function $$f ( t )$$.
 
-![](media/263b86a68b49b58e17a0292951b0e528.png)
+![](media/263b86a68b49b58e17a0292951b0e528.png) ![](media/aa1e775721c6493e4b639cb751b2434b.png) 
 
-![](media/aa1e775721c6493e4b639cb751b2434b.png) ![](media/567e7471c1f93323c20f189a2b31124e.png)
+![](media/567e7471c1f93323c20f189a2b31124e.png)
 
 Examples of Motion Function:
 
@@ -58,7 +58,7 @@ Examples of Motion Function:
 
 The Motion Constraint can be defined as a combination of the math functions of time. Following functions can be directly entered in the input field:
 
-sin(t), cos(t), tan(t), sqrt(t) (Square root), exp(t) (Exponential), abs(t) (Absolute value), pi (the constant π ≈ 3.14159).
+sin(t), cos(t), tan(t), sqrt(t) (Square root), exp(t) (Exponential), abs(t) (Absolute value), pi (the constant π ≈ 3.14159), deg2rad(x) (degrees to radians), rad2deg(x) (radians to degrees).
 
 It is possible to use ‘np.’ to call any standard NumPy math function, for example:
 
@@ -147,3 +147,69 @@ Once the data file is loaded, the interpolator object is prepared (scipy.interpo
 - auto-detect delimiter: comma, semicolon, tab, or whitespace,
 - reject or normalize duplicate time values,
 - sort by time if needed.
+
+---
+
+## Compliant Joint PD Servo Mode (`PD Servo`)
+
+By default, a `Motion` operates in **`Kinematic Lock`** mode: the joint trajectory $f(t)$ is enforced as an infinitely stiff rheonomic constraint inside the KKT matrix, forcing the joint to follow $f(t)$ with zero compliance regardless of external loads or motor limits.
+
+![](media/Motion_PD_Servo_Mode.png)
+
+When simulating realistic robotics, mechatronic drives, or legged locomotion under gravity and ground contact, you can switch any `Motion` to **`PD Servo`** mode. Instead of locking the joint kinematically, SimPhant drives the joint via a **closed-loop Proportional–Derivative (PD) Servo Actuator** with **motor torque/force saturation** and optional **mechanical position limits (end-stops)**.
+
+### UI Controls on the Motion Panel (`pageMotion`)
+
+Below the `Create Motion` / `Spline` / `Enabled` row on the **Motion** properties panel, the following controls configure the actuation mode:
+
+* **`Kinematic Lock` / `PD Servo` Radio Buttons:**
+  * **`Kinematic Lock` (Default):** Enforces exact kinematic tracking $p(q) = f(t)$ via Lagrange multipliers (Inverse Dynamics) and keeps the `PD Servo` parameter box disabled.
+  * **`PD Servo`:** Enables the **`PD Servo`** parameter frame (`frmPD_Servo`) and switches the motion to compliant torque/force-driven control in `MBSolver`.
+* **Unit Convention in the `PD Servo` Frame (`degrees` & `Nmm` vs. `mm` & `N`):**
+  While the `Motion Function` field $f(t)$ uses `rad` (or `deg2rad(...)`) for rotational setpoints, **all angular parameters inside the `PD Servo` frame use `degrees` (`deg`) and `Nmm`** for engineering convenience, and SimPhant automatically converts them to and from internal SI units (`Nm`, `rad`, `s` or `N`, `m`, `s`):
+
+| UI Control | Rotational Joint (`Revolute` / `Cylindrical`) | Translational Joint (`Prismatic` / `Cylindrical`) | Solver SI Conversion & Meaning |
+| :--- | :---: | :---: | :--- |
+| **`Kp`** | `Kp, Nmm/deg` | `Kp, N/mm` | Proportional servo stiffness gain. Converted to SI via $K_p = K_{p,\text{UI}} \cdot \frac{180}{1000\,\pi}\text{ Nm/rad}$ (rotational) or $K_p = 1000\,K_{p,\text{UI}}\text{ N/m}$ (translational). |
+| **`Kd`** | `Kd, Nmm/(deg/s)` | `Kd, N/(mm/s)` | Derivative servo velocity damping gain. Converted to SI via $K_d = K_{d,\text{UI}} \cdot \frac{180}{1000\,\pi}\text{ Nms/rad}$ (rotational) or $K_d = 1000\,K_{d,\text{UI}}\text{ Ns/m}$ (translational). |
+| **`Max Torque` / `Max Force`** | `Max Torque, Nmm` | `Max Force, N` | Symmetric actuator saturation limit $\tau_{\max}$ (`Nmm` $\div 1000 \to \text{Nm}$, or `N`). Entering `0` leaves motor effort unlimited. Pre-filled automatically from URDF `<limit effort="..."/>` when available. |
+| **`Max Angle` / `Max Stroke`** | `Max Angle, deg` | `Max Stroke, mm` | Upper mechanical joint position bound $q_{\max}$ (`deg` $\to \text{rad}$, or `mm` $\div 1000 \to \text{m}$). Active when **`Position Limits On`** is checked. |
+| **`Min Angle` / `Min Stroke`** | `Min Angle, deg` | `Min Stroke, mm` | Lower mechanical joint position bound $q_{\min}$ (`deg` $\to \text{rad}$, or `mm` $\div 1000 \to \text{m}$). Active when **`Position Limits On`** is checked. |
+| **`Position Limits On`** | Checkbox (`checked` by default) | Checkbox (`checked` by default) | Enables or disables **`Max Angle/Stroke`** and **`Min Angle/Stroke`**. When **unchecked**, both limit boxes are disabled in the UI and ignored by the solver (allowing unlimited multi-turn rotation). |
+
+*(Note: Unlike `Kinematic Lock` mode, `PD Servo` mode allows non-zero step setpoints at $t = 0$—such as `deg2rad(30)`—without triggering an "instant teleportation" warning, because a step command simply produces a finite, physically bounded motor torque.)*
+
+### Mathematical Foundation of the PD Servo & End-Stops
+
+At every solver evaluation time $t$, SimPhant measures the joint's relative coordinate $\Delta q(t)$ (using continuous multi-turn angle unwrapping for rotational joints so crossing $\pm 180^\circ$ never causes a $2\pi$ jump) and relative joint speed $\dot{q}(t)$ along the joint axis:
+
+1. **Commanded PD Servo Effort $\tau_{\text{cmd}}(t)$:**
+   * **Displacement Mode (`Displacement`):** Given target trajectory $q_{\text{des}}(t) = f(t)$ and $\dot{q}_{\text{des}}(t) = \dot{f}(t)$ (clamped to $[q_{\min}, q_{\max}]$ when **`Position Limits On`** is checked):
+     $$\tau_{\text{cmd}}(t) = K_p \big(q_{\text{des}}(t) - \Delta q(t)\big) + K_d \big(\dot{q}_{\text{des}}(t) - \dot{q}(t)\big)$$
+   * **Velocity Mode (`Velocity`):** Given desired velocity $v_{\text{des}}(t) = f(t)$:
+     $$\tau_{\text{cmd}}(t) = K_d \big(v_{\text{des}}(t) - \dot{q}(t)\big)$$
+     *(automatically transitioning to position hold at $q_{\min}$ or $q_{\max}$ if `Position Limits On` is active and the joint reaches a stroke bound).*
+
+2. **Actuator Effort Saturation ($\tau_{\max}$):**
+   $$\tau_{\text{motor}}(t) = \begin{cases} \operatorname{clip}\!\big(\tau_{\text{cmd}}(t),\; -\tau_{\max},\; +\tau_{\max}\big), & \text{if } \tau_{\max} > 0, \\[4pt] \tau_{\text{cmd}}(t), & \text{if } \tau_{\max} = 0. \end{cases}$$
+
+3. **Unilateral Mechanical Position End-Stops ($\tau_{\text{stop}}$):**
+   When **`Position Limits On`** is checked and external gravity or impact forces push $\Delta q(t)$ beyond $[q_{\min}, q_{\max}]$ (for example, when external load exceeds `Max Torque`), SimPhant applies an inertia-matched unilateral mechanical stop reaction $\tau_{\text{stop}}(t)$ with penetration-ramped damping so the joint arrests smoothly at its physical stop without numerical bounce.
+
+4. **Generalized Force Injection & Telemetry:**
+   The total joint effort $\tau_{\text{total}}(t) = \tau_{\text{motor}}(t) + \tau_{\text{stop}}(t)$ is injected directly into the generalized force vector $\mathbf{Q}$ as equal-and-opposite virtual-work-conjugate torques/forces on `body_i` and `body_j`—adding **zero** rows to the KKT constraint matrix. In the **Telemetry** post-processor, any PD Servo motion exposes **6 dedicated curves**:
+   * `Actuator Torque (Nm)` / `Actuator Force (N)` *(pure motor output, showing flat clipping plateaus at $\pm\tau_{\max}$)*,
+   * `Target Angle (deg)` / `Target Position (mm)`,
+   * `Actual Angle (deg)` / `Actual Position (mm)`,
+   * `Tracking Error (deg)` / `Tracking Error (mm)` ($q_{\text{des}} - \Delta q$),
+   * `Actual Angular Velocity (deg/s)` / `Actual Velocity (mm/s)`,
+   * `End-Stop Torque (Nm)` / `End-Stop Force (N)`.
+
+### Quick-Start Workflow: Driving a Joint with a Compliant PD Servo
+
+1. **Create or Select a Motion:** Click **`Rotational Motion`** (or **`Translational Motion`**) in the toolbar and click the target **Revolute** or **Prismatic** joint in the Model Tree / 3D Viewport. *(If the joint was imported from URDF, `Max Torque`, `Max Angle`, and `Min Angle` are pre-filled automatically.)*
+2. **Enter Target Setpoint or Spline:** Enter a desired motion function in `Edit_MotionFunction`—for example `step(t; 0; 0; 1.0; deg2rad(45))`, a step target `deg2rad(30)`, or load a trajectory via **`Spline`**.
+3. **Activate `PD Servo` Mode:** Select the **`PD Servo`** radio button to unlock the servo parameters.
+4. **Configure Gains & Limits:** Set **`Kp`** (`Nmm/deg` or `N/mm`), **`Kd`** (`Nmm/(deg/s)` or `N/(mm/s)`), and **`Max Torque, Nmm`** / **`Max Force, N`**. Keep **`Position Limits On`** checked to enforce **`Max`/`Min`** stops, or uncheck it for continuous rotation.
+5. **Create / Update & Solve:** Click **`Create Motion`** (or the **`Update`** icon when editing an existing motion), then click **`Solve`**.
+6. **Inspect Tracking & Saturation in Telemetry:** Click **`Telemetry`**, select your motion under **Kinematic Motions**, and plot **`Target Angle (deg)`**, **`Actual Angle (deg)`**, **`Tracking Error (deg)`**, and **`Actuator Torque (Nm)`** to inspect dynamic compliance and motor torque clipping.
